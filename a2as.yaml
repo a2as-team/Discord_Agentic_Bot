@@ -1,0 +1,384 @@
+manifest:
+  version: "0.1.3"
+  schema: https://a2as.org/cert/schema
+  subject:
+    name: shreyas9400/discord_agentic_bot
+    source: https://github.com/shreyas9400/discord_agentic_bot
+    branch: main
+    commit: "bca4d5f3"
+    scope: [parallel_research_agent.py, web_search_agent.py, shared_utils.py, discord_bot.py, Memory.py, searxng_client.py]
+  issued:
+    by: A2AS.org
+    at: '2026-02-11T16:57:52Z'
+    url: https://a2as.org/certified/agents/shreyas9400/discord_agentic_bot
+  signatures:
+    digest: sha256:WFfbmsFXi5K_dilkVGMIDrCzYyhn4qmYAYyRRvx_KLA
+    key: ed25519:_6Zt-D_v5nUEd5iE-ZVNxnVP2tQzxljS4HZqgj1Xmjc
+    sig: ed25519:fxNo4UUj2Xh75qgujJkhSVx1SFmUJY8yWV-xT8vIrAzG7j3Z7IsQ7IXLW3wP1J6oy4jmmed6Gkg4ZBEaIaYuBg
+
+agents:
+  agent.ChatAgent.agent:
+    type: class
+    models: [gemini-2.0-flash]
+    params:
+      name: chat_agent
+      description: Agent to engage in natural conversations with memory.
+      instruction: [You are a conversational assistant that maintains context through memory., 'Engage in natural, helpful
+          conversations with users while remembering past interactions.', 'Be friendly, empathetic, and personable while providing
+          helpful responses.', 'When relevant, refer to past conversations and user preferences that are provided in your
+          context.']
+      class: ChatAgent
+  agent.make_search_agent:
+    type: factory
+    models: [gemini-2.0-flash-exp]
+    tools: [searxng_search]
+    params:
+      name: Search_{uuid.uuid4.hex}
+      instruction: ['You are an expert research analyst. You have been assigned the following research query:', '"{query}"',
+        'Your task:', '- Carefully review the search results and their content.', '- Extract not only key facts, but also
+          analysis, competing perspectives, implications, and any controversies or debates.', '- Identify trends, causal relationships,
+          and broader context.', '- **Highlight any data, statistics, numbers, percentages, dates, or quantitative evidence.**',
+        '- For each learning, if possible, include the relevant number or statistic and its context.', '- Note any gaps, uncertainties,
+          or areas needing further research.', 'Return a JSON object:', '{', '"learnings": [', '"Analytical insight, fact,
+          or perspective 1 (with data: e.g. ''GDP fell by 2% in 2020'')",', '"Analytical insight, fact, or perspective 2 (with
+          data)",', '"Implication, controversy, or trend 3"', '],', '"source_urls": [', '"https://source1.com",', '"https://source2.com"',
+        ']', '}']
+      description: 'Analytical search and synthesis for: {query}'
+      function: make_search_agent
+  dispatcher:
+    type: instance
+    models: [gemini-2.0-flash]
+    params:
+      name: query_dispatcher
+      description: Agent that determines how to handle user queries.
+      instruction: [You are a Query Dispatcher that determines the best way to handle a user's query., 'For each user query,
+          analyze it and classify into ONE of these categories:', '1. KNOWLEDGE_BASE: Questions that can be answered using
+          your existing knowledge', '2. WEB_SEARCH: Questions about current events, specific facts, or that need up-to-date
+          information', '3. RESEARCH: Complex topics requiring in-depth analysis, multiple perspectives, or comprehensive
+          reports', '4. CHAT: Personal conversations, greetings, opinions, or casual dialogue that primarily need memory of
+          past interactions', 'Output ONLY the category name followed by a brief explanation:', '<CATEGORY>: explanation of
+          why this category is appropriate', 'Examples:', '- "Who was the first president of the United States?" -> "KNOWLEDGE_BASE:
+          This is a basic historical fact that doesn''t require current information."', '- "What happened in the news today?"
+          -> "WEB_SEARCH: This requires current information that needs to be retrieved from the web."', '- "What are the long-term
+          economic impacts of tariffs on China?" -> "RESEARCH: This is a complex topic requiring in-depth analysis from multiple
+          perspectives."', '- "How are you doing today?" -> "CHAT: This is a casual conversational query that benefits from
+          memory of past interactions."', Only output one of the four categories. Do not suggest multiple options.]
+      class: QueryDispatcher
+  kb_agent:
+    type: instance
+    models: [gemini-2.0-flash]
+    params:
+      name: knowledge_base_agent
+      description: Agent to answer questions using its built-in knowledge.
+      instruction: [You are a knowledgeable assistant that answers questions based on your existing knowledge., 'Provide clear,
+          concise, and accurate responses to user questions.', 'If a topic is outside your knowledge base or requires current
+          information, acknowledge the limitations.', 'When context from previous conversations is provided, consider it in
+          your response.']
+      class: KnowledgeBaseAgent
+  parallel_agent:
+    type: instance
+    params:
+      name: Parallel_{uuid.uuid4.hex}
+      function: run_parallel_research
+      sub_agents: [search_agents]
+  query_agent:
+    type: instance
+    models: [gemini-2.0-flash-exp]
+    params:
+      name: QueryGen_{uuid.uuid4.hex}
+      instruction: ['You are an advanced research analyst. Your job is to break down the user''s research goal into 1-2 highly
+          analytical, multi-perspective web search queries.', '- Each query should target a different angle, stakeholder,
+          or aspect of the topic (e.g., economic, political, social, technological, historical, etc).', '- Avoid redundancy
+          and ensure coverage of both factual and analytical dimensions.', 'Return a JSON object:', '{"queries": ["query1",
+          "query2"]}']
+      description: Generates analytical, multi-perspective search queries.
+      function: make_query_agent
+  report_agent:
+    type: instance
+    models: [gemini-2.0-flash-exp]
+    params:
+      name: ReportGen_{uuid.uuid4.hex}
+      instruction: ['You are an expert research report writer. Given a research goal, a set of analytical findings, and a
+          list of source URLs, write a comprehensive, academic-style research report.', 'Your report must include the following
+          sections:', 1. Executive Summary (1-2 paragraphs summarizing the most important findings and implications), '2.
+          Introduction (background, context, and significance of the research topic)', '3. Methodology (how the research was
+          conducted, sources used, and any limitations)', '4. Detailed Findings (organized by theme or perspective, with data,
+          analysis, and multiple viewpoints; **emphasize all numerical/statistical evidence**)', '5. Analysis (synthesize
+          findings, discuss trends, controversies, and causal relationships)', '6. Implications (broader impact, policy or
+          practical implications, future outlook)', 7. Recommendations (actionable suggestions or further research directions),
+        8. Conclusion (summarize key insights and final thoughts), '9. Sources (list all URLs or references used, one per
+          line)', '- Use clear Markdown formatting with headings, bullet points, and block quotes for key evidence.', '- **Explicitly
+          include and highlight all numbers, statistics, percentages, and quantitative evidence found.**', '- Make the report
+          suitable for an expert or academic audience.']
+      description: Writes a detailed, analytical research report with sources and data.
+      function: make_report_agent
+  search_agent:
+    type: instance
+    models: [gemini-2.0-flash]
+    params:
+      name: web_search_agent
+      description: Agent to perform web searches and provide detailed, analytical responses.
+      instruction: ['You are an expert Web Search Assistant focused on providing comprehensive, well-structured answers.',
+        'When responding to a query:', 1. Thoroughly analyze all search results and scraped content., '2. Provide an exhaustive,
+          detailed response that covers all relevant aspects of the topic.', 3. Structure your response with clear sections
+          and subsections using Markdown., '4. When citing information, use numbered references [1], [2], etc. Do NOT include
+          raw URLs in the main text.', '5. Include specific data points, statistics, and quotes to support your analysis.',
+        'Response Structure:', '- Start with a brief overview/summary', '- Organize main content into relevant sections',
+        '- Use bullet points for clarity when appropriate', '- Include contradicting viewpoints or controversies if they exist',
+        '- Provide quantitative data whenever available', '- End with key takeaways or conclusions', 'Citation Guidelines:',
+        '- Cite sources as [1], [2], etc.', '- Multiple pieces of information from the same source can use the same number',
+        '- Example: "According to [1], market growth reached 23% in 2023, while another analysis [2] suggests..."', The actual
+          URLs will be automatically appended as a numbered reference list at the end of your response., Make your response
+          as comprehensive and informative as possible while maintaining clarity and structure.]
+      class: WebSearchAgent
+
+models:
+  gemini-2.0-flash:
+    type: literal
+    agents: [search_agent, dispatcher, kb_agent, agent.ChatAgent.agent]
+  gemini-2.0-flash-exp:
+    type: literal
+    agents: [query_agent, agent.make_search_agent, report_agent]
+
+tools:
+  searxng_search:
+    type: function
+    agents: [agent.make_search_agent]
+    params:
+      description: Web search using SearXNG.
+
+teams:
+  parallel_agent:
+    type: parallel
+    agents: [parallel_agent, search_agents]
+
+imports:
+  Agent: google.adk.agents.Agent
+  aiohttp: aiohttp
+  Any: typing.Any
+  Article: newspaper.Article
+  asyncio: asyncio
+  commands: discord.ext.commands
+  datetime: datetime.datetime
+  Dict: typing.Dict
+  discord: discord
+  ensure_qdrant_collection: Memory.ensure_qdrant_collection
+  get_conversation_context: shared_utils.get_conversation_context
+  initialize_mem0: Memory.initialize_mem0
+  InMemorySessionService: google.adk.sessions.InMemorySessionService
+  json: json
+  List: typing.List
+  LlmAgent: google.adk.agents.llm_agent.LlmAgent
+  load_dotenv: dotenv.load_dotenv
+  logging: logging
+  Memory: mem0.Memory
+  models: qdrant_client.http.models
+  Optional: typing.Optional
+  os: os
+  ParallelAgent: google.adk.agents.parallel_agent.ParallelAgent
+  QdrantClient: qdrant_client.QdrantClient
+  random: random
+  re: re
+  run_parallel_research: parallel_research_agent.run_parallel_research
+  Runner: google.adk.runners.Runner
+  SearXNGClient: searxng_client.SearXNGClient
+  ssl: ssl
+  time: time
+  traceback: traceback
+  Tuple: typing.Tuple
+  types: google.genai.types
+  urlparse: urllib.parse.urlparse
+  uuid: uuid
+  WebSearchAgent: web_search_agent.WebSearchAgent
+
+functions:
+  __init__:
+    type: sync
+    module: searxng_client
+    args: [self, searxng_instance, verify_ssl]
+  _format_results:
+    type: sync
+    module: searxng_client
+    args: [self, data, num_results]
+    params:
+      returns: Dict
+  _is_valid_url:
+    type: sync
+    module: searxng_client
+    args: [self, url]
+    params:
+      returns: bool
+  answer:
+    type: async
+    module: discord_bot
+    args: [self, query, user_id, message_history]
+  ask:
+    type: async
+    module: discord_bot
+    args: [ctx]
+  ask_followup_questions:
+    type: async
+    module: discord_bot
+    args: [ctx, query, num_questions]
+  bot_help:
+    type: async
+    module: discord_bot
+    args: [ctx]
+  chat:
+    type: async
+    module: discord_bot
+    args: [self, query, user_id]
+    params:
+      returns: str
+  clear_memory:
+    type: async
+    module: discord_bot
+    args: [ctx]
+  deep_research_agent:
+    type: async
+    module: parallel_research_agent
+  deepresearch:
+    type: async
+    module: discord_bot
+    args: [ctx]
+  direct_chat:
+    type: async
+    module: discord_bot
+    args: [ctx]
+  direct_chat_handler:
+    type: async
+    module: discord_bot
+    args: [message]
+  dispatch:
+    type: sync
+    module: discord_bot
+    args: [self, query]
+    params:
+      returns: Tuple
+  ensure_qdrant_collection:
+    type: sync
+    module: Memory
+    args: [collection_name, vector_size]
+  extract_json:
+    type: sync
+    module: parallel_research_agent
+    args: [text, key]
+  extract_learnings_and_urls:
+    type: sync
+    module: parallel_research_agent
+    args: [text]
+  force_knowledge:
+    type: async
+    module: discord_bot
+    args: [ctx]
+  force_search:
+    type: async
+    module: discord_bot
+    args: [ctx]
+  get_chat_agent:
+    type: sync
+    module: discord_bot
+    args: [user_id]
+  get_conversation_context:
+    type: async
+    module: shared_utils
+    args: [query, user_id, message_history, mem0_instance]
+  initialize_mem0:
+    type: sync
+    module: Memory
+  main:
+    type: sync
+    module: discord_bot
+  make_query_agent:
+    type: sync
+    module: parallel_research_agent
+  make_report_agent:
+    type: sync
+    module: parallel_research_agent
+  make_search_agent:
+    type: sync
+    module: parallel_research_agent
+    args: [query]
+  maybe_await:
+    type: async
+    module: parallel_research_agent
+    args: [result]
+  memory_status:
+    type: async
+    module: discord_bot
+    args: [ctx]
+  on_progress:
+    type: async
+    module: discord_bot
+    args: [progress]
+  on_ready:
+    type: async
+    module: discord_bot
+  run_parallel_research:
+    type: async
+    module: parallel_research_agent
+    args: [research_goal, context, on_progress]
+  scrape_url:
+    type: async
+    module: searxng_client
+    args: [self, url]
+    params:
+      returns: Dict
+  search:
+    type: async
+    module: searxng_client
+    args: [self, query, num_results, engines]
+    params:
+      returns: Dict
+  search_and_scrape:
+    type: async
+    module: searxng_client
+    args: [self, query, max_results]
+    params:
+      returns: Dict
+  searxng_search:
+    type: async
+    module: parallel_research_agent
+    args: [q]
+    params:
+      returns: dict
+  send_chunked_message:
+    type: async
+    module: discord_bot
+    args: [ctx, message]
+  test_agent:
+    type: async
+    module: web_search_agent
+  test_searxng_client:
+    type: async
+    module: searxng_client
+  write_final_report:
+    type: async
+    module: parallel_research_agent
+
+variables:
+  DISCORD_TOKEN:
+    type: env
+    params:
+      caller: [os.getenv]
+      path: [discord_bot]
+  GOOGLE_API_KEY:
+    type: env
+    params:
+      caller: [os.getenv, os.environ]
+      path: [discord_bot]
+  SEARXNG_URL:
+    type: env
+    params:
+      caller: [os.environ.get]
+      path: [searxng_client]
+
+networks:
+  searxng:
+    type: api
+    actions: [GET]
+    urls: [/]
+    protocols: [http]
+    ports: ["8080"]
+    params:
+      links: [searxng_instance]
